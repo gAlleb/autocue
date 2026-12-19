@@ -39,8 +39,7 @@ Release history: [CHANGELOG.md](CHANGELOG.md).
 - [Using this release](#using-this-release)
 - [FFmpeg paths and manual diagnostics](#ffmpeg-paths-and-manual-diagnostics)
 - [Applying the crossfade](#applying-the-crossfade)
-  - [Existing `add` transition with metadata delay](#existing-add-transition-with-metadata-delay)
-  - [Custom transition with linear fades](#custom-transition-with-linear-fades)
+  - [Custom `add` transition](#custom-add-transition)
   - [Standard `cross.simple` transition](#standard-crosssimple-transition)
 - [Optional minimum fade-out](#optional-minimum-fade-out)
 - [Optional fade-out extension](#optional-fade-out-extension)
@@ -69,10 +68,12 @@ Different majors, unreadable versions and failed executables return `false`;
 `shutdown=true` exits with code 2 on failure. `v5.0.0` retains the old checker bug.
 
 Requires Python 3 and FFmpeg with `ebur128`; Mutagen is recommended and
-required to write some formats. Tested in Linux containers on Liquidsoap
-**2.5.0+git@cb8ba5d**, **2.4.6** and **2.4.5**. For 2.5, use a build with upstream fixes
-[#5587](https://github.com/savonet/liquidsoap/pull/5587) and
-[#5589](https://github.com/savonet/liquidsoap/pull/5589).
+required to write some formats. The examples below target Liquidsoap
+**2.4.5**, **2.4.6** and **2.5 with `cross.plan`**
+([#5656](https://github.com/savonet/liquidsoap/pull/5656)).
+Check a 2.5 snapshot with `liquidsoap -h cross.plan`. Older snapshots such
+as `cb8ba5d` report the same version but lack this function. Use the
+[standard transition](#standard-crosssimple-transition) on those builds.
 
 For AzuraCast, use the maintained [integration guide](docs/azuracast.md)
 instead of the historical installation snippets below.
@@ -122,107 +123,71 @@ explicit `check_autocue_setup()` call applies provider settings.
 
 ## Applying the crossfade
 
-autocue prepares metadata; a transition applies fades and overlap. With this
-adapter included and selected, choose one example for your existing `radio`
-source and apply `cross` once.
+autocue prepares the metadata. Choose one transition for your existing
+`radio` source after enabling the provider. Apply `cross` only once.
 
-### Existing `add` transition with metadata delay
+### Custom `add` transition
 
-This linear transition works on Liquidsoap 2.4.x and 2.5. On 2.5+, it copies
-the ending track's next-entry delay into incoming metadata, preserving an
-explicit incoming `liq_fade_in_delay`. On 2.4.x, it keeps the incoming metadata:
-
-```liquidsoap
-def cue_file_transition(ending, starting) =
-%ifversion >= 2.5.0
-    fade_in_delay = starting.metadata["liq_fade_in_delay"]
-    fade_in_delay =
-        if fade_in_delay == "" then
-            ending.metadata["liq_fade_out_start_next"]
-        else
-            fade_in_delay
-        end
-
-    fade_in_metadata =
-        if fade_in_delay == "" then
-            starting.metadata
-        else
-            [
-                ...list.assoc.remove("liq_fade_in_delay", starting.metadata),
-                ("liq_fade_in_delay", fade_in_delay)
-            ]
-        end
-%else
-    fade_in_metadata = starting.metadata
-%endif
-
-    add(normalize=false, [
-        fade.in(
-            type="lin",
-            initial_metadata=fade_in_metadata,
-            duration=settings.autocue.cue_file.fade_in(),
-            starting.source
-        ),
-        fade.out(
-            type="lin",
-            initial_metadata=ending.metadata,
-            duration=settings.autocue.cue_file.fade_out(),
-            ending.source
-        )
-    ])
-end
-
-radio = cross(
-    duration=settings.autocue.cue_file.fade_out(),
-    cue_file_transition,
-    radio
-)
-```
-
-With no delay in either track, metadata passes through and the default applies.
-
-### Custom transition with linear fades
-
-The same transition, using a direct `delay` argument on 2.5+ and the original
-fade behavior on 2.4.x:
+On Liquidsoap 2.5, `cross.plan` reads both tracks' metadata and accounts for
+the actual buffer lengths. Pass its timings and curves to the two fades.
+The incoming track's `liq_fade_in_delay` takes priority over the outgoing
+`liq_fade_out_start_next`. Each fade defaults to linear unless the track
+specifies a type.
 
 ```liquidsoap
 def cue_file_transition(ending, starting) =
 %ifversion >= 2.5.0
-    fade_in_delay = float_of_string(
-        default=0.0,
-        ending.metadata["liq_fade_out_start_next"]
+  plan = cross.plan(
+    fade_in=settings.autocue.cue_file.fade_in(),
+    fade_out=settings.autocue.cue_file.fade_out(),
+    ending,
+    starting
+  )
+
+  add(normalize=false, [
+    fade.in(
+      duration=plan.starting.fade_duration,
+      delay=plan.starting.start,
+      type=list.assoc(default="lin", "liq_fade_in_type", starting.metadata),
+      curve=plan.starting.curve,
+      starting.source
+    ),
+    fade.out(
+      duration=plan.ending.fade_duration,
+      delay=plan.ending.fade_start,
+      type=list.assoc(default="lin", "liq_fade_out_type", ending.metadata),
+      curve=plan.ending.curve,
+      ending.source
     )
+  ])
 %else
-    fade_in_delay = 0.0
+  add(normalize=false, [
+    fade.in(
+      type="lin",
+      initial_metadata=starting.metadata,
+      duration=settings.autocue.cue_file.fade_in(),
+      starting.source
+    ),
+    fade.out(
+      type="lin",
+      initial_metadata=ending.metadata,
+      duration=settings.autocue.cue_file.fade_out(),
+      ending.source
+    )
+  ])
 %endif
-    add(normalize=false, [
-        fade.in(
-            type="lin",
-            delay=fade_in_delay,
-            initial_metadata=starting.metadata,
-            duration=settings.autocue.cue_file.fade_in(),
-            starting.source
-        ),
-        fade.out(
-            type="lin",
-            initial_metadata=ending.metadata,
-            duration=settings.autocue.cue_file.fade_out(),
-            ending.source
-        )
-    ])
 end
 
 radio = cross(
-    duration=settings.autocue.cue_file.fade_out(),
-    cue_file_transition,
-    radio
+  duration=settings.autocue.cue_file.fade_out(),
+  cue_file_transition,
+  radio
 )
 ```
 
-On 2.5+, `cross` provides the adjusted `liq_fade_out_start_next` from the ending track.
-Explicit incoming `liq_fade_in_delay` overrides this argument; missing delay
-defaults to zero. Per-track fade durations override the configured defaults.
+Liquidsoap 2.4.x uses the `%else` branch. Only that branch passes
+`initial_metadata` to `fade.in` and `fade.out`. If you already use autocue
+5.0.4, updating the transition requires no changes to the provider or tags.
 
 ### Standard `cross.simple` transition
 
@@ -263,16 +228,13 @@ initial_fade_out_metadata=[
 ```
 
 Global `settings.fade.*.type` alone does not change these defaults.
-All three examples use the external autocue provider.
+On 2.5 with `cross.plan`, the custom `add` and linear `cross.simple` produced
+identical PCM for two music transitions with the minimum fade-out both off
+and set to 1.1 seconds. Across Liquidsoap versions, the same cue points can
+produce slightly different overlap lengths.
 
-On both tested engines with 20 ms frames, the two `add` forms and linear
-`cross.simple` produced identical PCM for the tested playlist, five-second
-jingle, zero/short fade-outs, long fade-ins and delayed entries. Default
-sinusoidal fades produced different samples. These finite tests do not cover
-every buffer arrangement.
-
-For AzuraCast, retain its transition-to-live branch; replace the ordinary-track
-transition without adding another `cross`. Full live behavior remains untested.
+For AzuraCast, use the [live-aware example](docs/azuracast.md#live-aware-add-transition)
+to keep the sequential transition to a live broadcast.
 
 ## Optional minimum fade-out
 
@@ -521,9 +483,9 @@ is supplied; later plays can skip the CLI entirely.
    **the UI switch alone is insufficient**. The guide shows a
    [replacement using RM-FM's plugin](docs/azuracast.md#replace-the-generated-crossfade).
 5. Put the [live-aware `add` example](docs/azuracast.md#live-aware-add-transition)
-   in the field **before live broadcasting** (`custom_config_pre_live`). Its
-   `%ifversion` block applies delay coordination on 2.5 while preserving the
-   original 2.4.x branch. Use only one `cross`, save and restart the station.
+   in the field **before live broadcasting** (`custom_config_pre_live`).
+   On 2.5, check that `cross.plan` is available first. Keep only one
+   `cross`, save and restart the station.
 
 Ready card/cache values bypass `cue_file`. **Setting only `cue_in` in a media
 card still selects a complete AzuraCast bundle**: it supplies the remaining
@@ -546,9 +508,9 @@ resolution, JSON and gain priorities, fade-out boundaries, helper versions
 and tool paths. Legacy comparisons preserve JSON, tags and audio. An additional
 28 musical renders across both engines compared three transition pairs,
 custom tags, annotation/JSON caching and optional extension; compared PCM
-matched byte for byte. AzuraCast adds 29 provider/cache tests and four
-executable documentation tests, checked on both engines. Run the tests with FFmpeg, Mutagen and Liquidsoap
-installed (engine tests are skipped without Liquidsoap):
+matched byte for byte. The suite also covers AzuraCast's provider and cache
+and executes the documented transitions. Run the tests with FFmpeg, Mutagen
+and Liquidsoap installed (engine tests are skipped without Liquidsoap).
 
 ```sh
 python3 -m unittest discover -s tests -v

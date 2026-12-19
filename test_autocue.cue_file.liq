@@ -1,4 +1,5 @@
 # test_autocue.cue_file.liq
+# Liquidsoap 2.4.x or 2.5 with cross.plan (check with liquidsoap -h cross.plan).
 # 2026-10-30 - Stefan (gAlleb): Document optional tool paths and manual diagnostics.
 # 2026-10-30 - Stefan (gAlleb): Keep the optional legacy setup check disabled.
 # 2024-04-02 - Moonbase59
@@ -92,8 +93,8 @@ jingles = playlist(prefix='annotate:jingle_mode="true",liq_blankskip=0.00,'
 #uri = "/home/matthias/Musik/Other/Jingles/Short/Magenta - How sentimental.flac"
 #single = single('annotate:liq_cue_file=true,liq_blankskip=false,liq_dummy="A single!":#{uri}')
 
-#radio = random(weights=[1,1,1], [songs, jingles, single])
-radio = random(weights=[1,1], [songs, jingles])
+#radio = random([songs, jingles, single])
+radio = random([songs, jingles])
 radio = amplify(1.,override="liq_amplify",radio)
 
 # "Fake" LUFS playout adjust. Calculate at -18, play at -14 ;-)
@@ -144,32 +145,56 @@ def show_meta(m)
   end
 end
 
-radio.on_metadata(show_meta)
+radio.on_metadata(synchronous=false, show_meta)
 
-# Fading/crossing/segueing
-def live_aware_crossfade(old, new) =
-    if to_live() then
-        # If going to the live show, play a simple sequence
-        # fade out AutoDJ, do (almost) not fade in streamer
-        sequence([
-          fade.out(duration=settings.autocue.cue_file.fade_out(), old.source),
-          fade.in(duration=settings.autocue.cue_file.fade_in(), new.source)
-        ])
-    else
-        # Otherwise, use a beautiful add
-        add(normalize=false, [
-          fade.in(
-            initial_metadata=new.metadata,
-            duration=settings.autocue.cue_file.fade_in(),
-            new.source
-          ),
-          fade.out(
-            initial_metadata=old.metadata,
-            duration=settings.autocue.cue_file.fade_out(),
-            old.source
-          )
-        ])
-    end
+def live_aware_crossfade(ending, starting) =
+  if to_live() then
+    sequence([
+      fade.out(duration=settings.autocue.cue_file.fade_out(), ending.source),
+      fade.in(duration=settings.autocue.cue_file.fade_in(), starting.source)
+    ])
+  else
+%ifversion >= 2.5.0
+    plan = cross.plan(
+      fade_in=settings.autocue.cue_file.fade_in(),
+      fade_out=settings.autocue.cue_file.fade_out(),
+      ending,
+      starting
+    )
+
+    add(normalize=false, [
+      fade.in(
+        duration=plan.starting.fade_duration,
+        delay=plan.starting.start,
+        type=list.assoc(default="lin", "liq_fade_in_type", starting.metadata),
+        curve=plan.starting.curve,
+        starting.source
+      ),
+      fade.out(
+        duration=plan.ending.fade_duration,
+        delay=plan.ending.fade_start,
+        type=list.assoc(default="lin", "liq_fade_out_type", ending.metadata),
+        curve=plan.ending.curve,
+        ending.source
+      )
+    ])
+%else
+    add(normalize=false, [
+      fade.in(
+        type="lin",
+        initial_metadata=starting.metadata,
+        duration=settings.autocue.cue_file.fade_in(),
+        starting.source
+      ),
+      fade.out(
+        type="lin",
+        initial_metadata=ending.metadata,
+        duration=settings.autocue.cue_file.fade_out(),
+        ending.source
+      )
+    ])
+%endif
+  end
 end
 
 radio = cross(

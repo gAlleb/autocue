@@ -2,7 +2,15 @@
 
 ## Unreleased
 
-No unreleased changes.
+- Update the README, AzuraCast guide and local playback example for
+  Liquidsoap 2.5 builds with `cross.plan`. The custom `add` transition uses
+  the planned timings and curves. Liquidsoap 2.4.x keeps its original fades.
+- Give both playlists equal weight with `random([songs, jingles])` and set
+  `synchronous=false` for the metadata logger in the local playback example.
+- Check both README transitions and the playback script with Liquidsoap.
+  Compare the AzuraCast example's audio with a reference mix for delayed
+  entries, explicit incoming delays and the sequential transition to live.
+  The provider, analyzer and existing tags are unchanged.
 
 ### 2026-11-01 — v5.0.4, maintained by Stefan (gAlleb)
 

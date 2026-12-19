@@ -134,70 +134,75 @@ Recheck the match after AzuraCast updates.
 
 Put this in the custom field **before live broadcasting**
 (`custom_config_pre_live`), after removing the built-in crossfade. If you
-already have a custom `cross`, replace that block rather than adding a second.
-The transition-to-live branch retains the existing sequential fades.
+already have a custom `cross`, replace that block. On Liquidsoap 2.5,
+run `liquidsoap -h cross.plan` in the station container first. This example
+requires a build with [#5656](https://github.com/savonet/liquidsoap/pull/5656)
+on 2.5. The 2.4.x branch keeps the original fade arguments.
 
 <!-- azuracast-crossfade-example -->
 ```liquidsoap
-def live_aware_crossfade(old, new) =
-    if azuracast.to_live() then
-        sequence([
-            fade.out(duration=2.5, old.source),
-            fade.in(duration=0.1, new.source)
-        ])
-    else
+def live_aware_crossfade(ending, starting) =
+  if azuracast.to_live() then
+    sequence([
+      fade.out(duration=2.5, ending.source),
+      fade.in(duration=0.1, starting.source)
+    ])
+  else
 %ifversion >= 2.5.0
-        # cross supplies the outgoing buffer's next-entry delay in 2.5.
-        # An explicit incoming delay keeps priority.
-        fade_in_delay = new.metadata["liq_fade_in_delay"]
-        fade_in_delay =
-            if fade_in_delay == "" then
-                old.metadata["liq_fade_out_start_next"]
-            else
-                fade_in_delay
-            end
-        fade_in_metadata =
-            if fade_in_delay == "" then
-                new.metadata
-            else
-                [
-                    ...list.assoc.remove("liq_fade_in_delay", new.metadata),
-                    ("liq_fade_in_delay", fade_in_delay)
-                ]
-            end
+    plan = cross.plan(
+      fade_in=settings.autocue.cue_file.fade_in(),
+      fade_out=settings.autocue.cue_file.fade_out(),
+      ending,
+      starting
+    )
+
+    add(normalize=false, [
+      fade.in(
+        duration=plan.starting.fade_duration,
+        delay=plan.starting.start,
+        type=list.assoc(default="lin", "liq_fade_in_type", starting.metadata),
+        curve=plan.starting.curve,
+        starting.source
+      ),
+      fade.out(
+        duration=plan.ending.fade_duration,
+        delay=plan.ending.fade_start,
+        type=list.assoc(default="lin", "liq_fade_out_type", ending.metadata),
+        curve=plan.ending.curve,
+        ending.source
+      )
+    ])
 %else
-        fade_in_metadata = new.metadata
+    add(normalize=false, [
+      fade.in(
+        type="lin",
+        initial_metadata=starting.metadata,
+        duration=settings.autocue.cue_file.fade_in(),
+        starting.source
+      ),
+      fade.out(
+        type="lin",
+        initial_metadata=ending.metadata,
+        duration=settings.autocue.cue_file.fade_out(),
+        ending.source
+      )
+    ])
 %endif
-        add(normalize=false, [
-            fade.in(
-                type="lin",
-                initial_metadata=fade_in_metadata,
-                duration=settings.autocue.cue_file.fade_in(),
-                new.source
-            ),
-            fade.out(
-                type="lin",
-                initial_metadata=old.metadata,
-                duration=settings.autocue.cue_file.fade_out(),
-                old.source
-            )
-        ])
-    end
+  end
 end
 
 radio = cross(
-    duration=settings.autocue.cue_file.fade_out(),
-    live_aware_crossfade,
-    radio
+  duration=settings.autocue.cue_file.fade_out(),
+  live_aware_crossfade,
+  radio
 )
 ```
 
-`%ifversion` is evaluated by Liquidsoap: 2.4.x keeps the original incoming
-metadata; 2.5 and later use the delay transfer. This coordinates when the
-incoming fade begins; it does not recalculate autocue's cue points.
-Explicit incoming `liq_fade_in_delay` wins, and absent delay leaves metadata
-unchanged. This example uses linear fades for ordinary tracks.
-Use a 2.5 build with the upstream fixes listed in the main README.
+The live branch plays the fades in sequence. For ordinary tracks, `add`
+mixes the two sources with linear fades by default. On 2.5, `cross.plan`
+uses each track's actual buffer length, fade duration and curve. An explicit
+incoming `liq_fade_in_delay` takes priority over `liq_fade_out_start_next`.
+The plan leaves autocue's cue points unchanged.
 Full DJ connect/disconnect behavior still needs verification in your station.
 
 ## Metadata and cache behavior
