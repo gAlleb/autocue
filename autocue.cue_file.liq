@@ -1,4 +1,5 @@
 # autocue.cue_file.liq
+# 2026-12-19 Stefan (gAlleb) - Release 5.0.5 with updated Liquidsoap 2.5 crossfade examples.
 # 2026-11-01 Stefan (gAlleb) - Release 5.0.4 with optional minimum fade-out.
 # 2026-10-31 Stefan (gAlleb) - Optional minimum fade-out for abrupt endings.
 # 2026-10-31 - Stefan (gAlleb): Release 5.0.3 alongside optional AzuraCast integration.
@@ -83,7 +84,7 @@ let settings.autocue.cue_file.version =
   settings.make(
     description=
       "Software version of autocue.cue_file. Should coincide with `cue_file`.",
-    "5.0.4"
+    "5.0.5"
   )
 
 # Internal only! Not a user setting.

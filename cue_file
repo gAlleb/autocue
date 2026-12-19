@@ -2,6 +2,7 @@
 # encoding: utf-8
 
 # cue_file
+# 2026-12-19 Stefan (gAlleb) - Release 5.0.5 with updated Liquidsoap 2.5 crossfade examples.
 # 2026-11-01 Stefan (gAlleb) - Release 5.0.4 alongside optional minimum fade-out.
 # 2026-10-31 Stefan (gAlleb) - Release 5.0.3 alongside optional AzuraCast integration.
 # 2026-10-30 Stefan (gAlleb) - Release 5.0.2 with private autocue_* working keys.
@@ -93,7 +94,7 @@
 
 __author__ = 'Matthias C. Hormann; Stefan (gAlleb)'
 __maintainer__ = 'Stefan (gAlleb)'
-__version__ = '5.0.4'
+__version__ = '5.0.5'
 
 import os
 import sys

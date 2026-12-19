@@ -8,7 +8,7 @@
 
 Maintained by **Stefan (gAlleb)**, based on autocue by
 **Matthias C. Hormann (Moonbase59)** and its contributors.
-Use `v5.0.4` for this release; development continues on `main`.
+Use `v5.0.5` for this release. Development continues on `main`.
 `master` preserves upstream; `ls-2.5.0` retains the earlier maintained branch.
 The [original README](#original-upstream-readme) is preserved below;
 its warnings and installation instructions describe the upstream release.
@@ -58,7 +58,7 @@ Install both components from this release:
 - [`cue_file`](cue_file): the external Python analyzer and file tag reader/writer.
 - [`autocue.cue_file.liq`](autocue.cue_file.liq): the Liquidsoap integration.
 
-`cue_file --version` reports `5.0.4`. Including the adapter initializes its
+`cue_file --version` reports `5.0.5`. Including the adapter initializes its
 settings without a startup probe. `check_autocue_setup()` remains disabled
 in configurations and examples.
 
